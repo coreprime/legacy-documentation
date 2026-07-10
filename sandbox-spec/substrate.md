@@ -115,13 +115,21 @@ For each pending tick, in this exact order:
 4. `render3d_debris_update` — explosion debris fragments.
 5. `sim_player_tick_all` @ 0x00446dc6 (recomp.c:52421) — per player: AI
    resource budgeting, transport/hover special ticks, AI state, LOS update,
-   radar for the display player, victory/defeat checks every 30 ticks, and
-   the **economy tick** `econ_unit_resource_tick` for locally controlled
-   players (recomp.c:52630).
+   and radar draw for the display player every tick; then a per-player
+   30-tick timer (uint32 at player+0xf0, fires when ≤ GameTime and advances
+   by 0x1e, recomp.c:52472) gates victory/defeat checks, the **economy
+   tick** `econ_unit_resource_tick` for locally controlled players
+   (recomp.c:52630), and the display player's radar-visibility refresh.
+   Economy therefore runs once per 30 ticks (1 s at Normal speed) per
+   locally controlled player, phased by that per-player timer — **not**
+   once per tick. Full derivation in economy.md §1.1.
 6. `featuredef_anim_update_all` @ 0x0041a7d7 (recomp.c:19612) — feature
    animation, burning/smoke, fire spread, plus a one-map-cell-per-tick
    seeding scan (rotating cell index at +0x14257).
-7. `econ_reset_player_income_rates` @ 0x0040f563.
+7. `econ_reset_player_income_rates` @ 0x0040f563 (recomp.c:12105) —
+   mislabeled: not economy. Walks the array at +0x148e7 (count) / +0x148eb
+   (pointers) calling `gaf_anim_state_tick` on each entry — cosmetic GAF
+   sprite-animation state updates.
 8. `sim_update_cinematic_scroll` @ 0x00463cff (recomp.c:75920) — mislabeled:
    this is the **wind update**. At a random 5–10 s interval (interval drawn
    from CRT `_rand`), speed = `minwind + math_rand_bounded(maxwind−minwind)`,
@@ -305,8 +313,10 @@ point. The C recompile lost the `fmul`s; asm is authoritative:
 and stored as float32 (unitdef +0x1c2…+0x1e6, recomp.c:23540-23560);
 `econ_resource_axis_accumulate` @ 0x004010e7 is pure x87 add;
 `econ_unit_resource_tick` @ 0x00401253 (recomp.c:163) accumulates
-production/consumption in float locals once per tick per locally controlled
-player (recomp.c:52630); weapon energy/metal-per-shot are floats compared
+production/consumption in float locals once per 30 ticks (1 s at Normal
+speed) per locally controlled player, phased by the per-player timer at
+player+0xf0 in `sim_player_tick_all` (recomp.c:52472-52630; economy.md
+§1.1); weapon energy/metal-per-shot are floats compared
 against float pools (recomp.c:82683-82684). Remote players' resource displays
 come from periodic packets, not local recomputation.
 
